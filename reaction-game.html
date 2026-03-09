@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reaction Time Game</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #0f0f1a;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: #e0e0f0;
+      user-select: none;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    #hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 24px;
+      background: rgba(15, 15, 26, 0.85);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      z-index: 100;
+      gap: 16px;
+    }
+
+    .hud-stat {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 80px;
+    }
+
+    .hud-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: #888;
+    }
+
+    .hud-value {
+      font-size: 22px;
+      font-weight: 700;
+      color: #c8b8ff;
+      line-height: 1.2;
+    }
+
+    #timer-bar-wrap {
+      flex: 1;
+      max-width: 200px;
+      height: 6px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    #timer-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #7c5cfc, #c05cfc);
+      border-radius: 3px;
+      transition: width 0.1s linear;
+      width: 100%;
+    }
+
+    #arena {
+      position: fixed;
+      top: 52px;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      cursor: crosshair;
+    }
+
+    .target {
+      position: absolute;
+      border-radius: 50%;
+      transform: translate(-50%, -50%) scale(0);
+      cursor: pointer;
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .target.visible {
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    .target.hit {
+      transform: translate(-50%, -50%) scale(0);
+      transition: transform 0.15s ease-in;
+    }
+
+    .target-inner {
+      border-radius: 50%;
+      background: rgba(255,255,255,0.15);
+    }
+
+    .target-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.4);
+      animation: ring-shrink linear forwards;
+    }
+
+    @keyframes ring-shrink {
+      from { transform: scale(1); opacity: 1; }
+      to   { transform: scale(0.1); opacity: 0; }
+    }
+
+    .hit-flash {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      animation: flash-out 0.35s ease-out forwards;
+    }
+
+    @keyframes flash-out {
+      0%   { transform: translate(-50%,-50%) scale(0.5); opacity: 1; }
+      100% { transform: translate(-50%,-50%) scale(2.5); opacity: 0; }
+    }
+
+    .miss-flash {
+      position: absolute;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      pointer-events: none;
+      background: rgba(255, 80, 80, 0.5);
+      transform: translate(-50%, -50%);
+      animation: flash-out 0.3s ease-out forwards;
+    }
+
+    .reaction-label {
+      position: absolute;
+      font-size: 13px;
+      font-weight: 700;
+      pointer-events: none;
+      animation: float-up 0.8s ease-out forwards;
+      white-space: nowrap;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    }
+
+    @keyframes float-up {
+      0%   { transform: translate(-50%, -50%); opacity: 1; }
+      100% { transform: translate(-50%, -140%); opacity: 0; }
+    }
+
+    /* Overlay screens */
+    #overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 10, 20, 0.92);
+      backdrop-filter: blur(6px);
+      z-index: 200;
+      gap: 20px;
+    }
+
+    #overlay h1 {
+      font-size: clamp(28px, 5vw, 52px);
+      font-weight: 800;
+      background: linear-gradient(135deg, #7c5cfc, #fc5cf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -1px;
+    }
+
+    #overlay p {
+      color: #aaa;
+      font-size: 16px;
+      max-width: 400px;
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    .btn {
+      padding: 14px 40px;
+      border-radius: 50px;
+      border: none;
+      background: linear-gradient(135deg, #7c5cfc, #c05cfc);
+      color: #fff;
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 0.5px;
+      transition: transform 0.1s, box-shadow 0.1s;
+      box-shadow: 0 4px 24px rgba(124, 92, 252, 0.4);
+    }
+
+    .btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(124, 92, 252, 0.55);
+    }
+
+    .btn:active {
+      transform: translateY(0);
+    }
+
+    #results-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin: 8px 0;
+    }
+
+    .result-card {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 14px;
+      padding: 16px 20px;
+      text-align: center;
+    }
+
+    .result-card .val {
+      font-size: 28px;
+      font-weight: 800;
+      color: #c8b8ff;
+    }
+
+    .result-card .lbl {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #888;
+      margin-top: 2px;
+    }
+
+    #difficulty-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .diff-btn {
+      padding: 8px 20px;
+      border-radius: 50px;
+      border: 2px solid rgba(255,255,255,0.15);
+      background: transparent;
+      color: #ccc;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .diff-btn.active, .diff-btn:hover {
+      border-color: #7c5cfc;
+      color: #c8b8ff;
+      background: rgba(124, 92, 252, 0.15);
+    }
+
+    #countdown {
+      font-size: clamp(60px, 15vw, 120px);
+      font-weight: 900;
+      color: #c8b8ff;
+      animation: pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes pop {
+      from { transform: scale(0.5); opacity: 0; }
+      to   { transform: scale(1); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="hud-stat">
+    <span class="hud-label">Score</span>
+    <span class="hud-value" id="score-display">0</span>
+  </div>
+  <div class="hud-stat">
+    <span class="hud-label">Hits</span>
+    <span class="hud-value" id="hits-display">0</span>
+  </div>
+  <div id="timer-bar-wrap">
+    <div id="timer-bar"></div>
+  </div>
+  <div class="hud-stat">
+    <span class="hud-label">Misses</span>
+    <span class="hud-value" id="misses-display" style="color:#ff6b6b">0</span>
+  </div>
+  <div class="hud-stat">
+    <span class="hud-label">Avg ms</span>
+    <span class="hud-value" id="avg-display">—</span>
+  </div>
+</div>
+
+<div id="arena"></div>
+
+<div id="overlay">
+  <h1>Reaction Test</h1>
+  <p>Click targets before they disappear. Smaller and faster-vanishing targets score more points.</p>
+  <div id="difficulty-row">
+    <button class="diff-btn" onclick="setDifficulty('easy')">Easy</button>
+    <button class="diff-btn active" onclick="setDifficulty('normal')">Normal</button>
+    <button class="diff-btn" onclick="setDifficulty('hard')">Hard</button>
+  </div>
+  <button class="btn" id="start-btn" onclick="startGame()">Start Game</button>
+</div>
+
+<script>
+  const GAME_DURATION = 30; // seconds
+
+  const DIFFICULTIES = {
+    easy:   { minSize: 55, maxSize: 100, minLife: 2200, maxLife: 4000, spawnRate: 1000, maxTargets: 4 },
+    normal: { minSize: 35, maxSize: 80,  minLife: 1400, maxLife: 3000, spawnRate: 750,  maxTargets: 5 },
+    hard:   { minSize: 22, maxSize: 60,  minLife: 800,  maxLife: 2000, spawnRate: 500,  maxTargets: 7 },
+  };
+
+  // Target color palettes
+  const PALETTES = [
+    { bg: 'radial-gradient(circle at 35% 35%, #ff6b9d, #c2185b)', glow: 'rgba(255, 107, 157, 0.6)' },
+    { bg: 'radial-gradient(circle at 35% 35%, #69f0ae, #00897b)', glow: 'rgba(105, 240, 174, 0.6)' },
+    { bg: 'radial-gradient(circle at 35% 35%, #40c4ff, #1565c0)', glow: 'rgba(64, 196, 255, 0.6)' },
+    { bg: 'radial-gradient(circle at 35% 35%, #ffab40, #e65100)', glow: 'rgba(255, 171, 64, 0.6)' },
+    { bg: 'radial-gradient(circle at 35% 35%, #ea80fc, #6a1b9a)', glow: 'rgba(234, 128, 252, 0.6)' },
+    { bg: 'radial-gradient(circle at 35% 35%, #ff5252, #b71c1c)', glow: 'rgba(255, 82, 82, 0.6)'  },
+  ];
+
+  let difficulty = 'normal';
+  let gameActive = false;
+  let score = 0;
+  let hits = 0;
+  let misses = 0;
+  let reactionTimes = [];
+  let spawnTimer = null;
+  let countdownTimer = null;
+  let gameEndTimer = null;
+  let gameStartTime = null;
+  let targets = new Map(); // id -> { el, spawnTime, lifespan, disappearTimer }
+  let targetIdCounter = 0;
+
+  const arena = document.getElementById('arena');
+  const overlay = document.getElementById('overlay');
+  const scoreDisplay = document.getElementById('score-display');
+  const hitsDisplay = document.getElementById('hits-display');
+  const missesDisplay = document.getElementById('misses-display');
+  const avgDisplay = document.getElementById('avg-display');
+  const timerBar = document.getElementById('timer-bar');
+
+  function setDifficulty(d) {
+    difficulty = d;
+    document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+    event.target.classList.add('active');
+  }
+
+  function rand(min, max) {
+    return Math.random() * (max - min) + min;
+  }
+
+  function randInt(min, max) {
+    return Math.floor(rand(min, max + 1));
+  }
+
+  function startGame() {
+    overlay.innerHTML = '<div id="countdown">3</div>';
+    overlay.style.display = 'flex';
+    let count = 3;
+    countdownTimer = setInterval(() => {
+      count--;
+      if (count <= 0) {
+        clearInterval(countdownTimer);
+        overlay.style.display = 'none';
+        beginPlay();
+      } else {
+        const cd = document.getElementById('countdown');
+        if (cd) {
+          cd.textContent = count;
+          cd.style.animation = 'none';
+          void cd.offsetWidth;
+          cd.style.animation = 'pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)';
+        }
+      }
+    }, 900);
+  }
+
+  function beginPlay() {
+    score = 0; hits = 0; misses = 0; reactionTimes = [];
+    gameActive = true;
+    gameStartTime = Date.now();
+    updateHUD();
+    arena.innerHTML = '';
+    targets.clear();
+    targetIdCounter = 0;
+
+    const cfg = DIFFICULTIES[difficulty];
+    spawnTimer = setInterval(() => {
+      if (targets.size < cfg.maxTargets) spawnTarget();
+    }, cfg.spawnRate);
+
+    // Timer bar
+    timerBar.style.transition = `width ${GAME_DURATION}s linear`;
+    timerBar.style.width = '0%';
+
+    gameEndTimer = setTimeout(endGame, GAME_DURATION * 1000);
+  }
+
+  function spawnTarget() {
+    const cfg = DIFFICULTIES[difficulty];
+    const size = randInt(cfg.minSize, cfg.maxSize);
+    const lifespan = rand(cfg.minLife, cfg.maxLife);
+    const palette = PALETTES[randInt(0, PALETTES.length - 1)];
+    const id = ++targetIdCounter;
+
+    const margin = size / 2 + 8;
+    const x = rand(margin, arena.clientWidth - margin);
+    const y = rand(margin, arena.clientHeight - margin);
+
+    const el = document.createElement('div');
+    el.className = 'target';
+    el.style.cssText = `
+      left: ${x}px; top: ${y}px;
+      width: ${size}px; height: ${size}px;
+      background: ${palette.bg};
+      box-shadow: 0 0 ${size * 0.5}px ${palette.glow}, 0 0 ${size * 0.2}px rgba(255,255,255,0.3) inset;
+    `;
+
+    // Inner highlight dot
+    const inner = document.createElement('div');
+    inner.className = 'target-inner';
+    inner.style.cssText = `width: ${size * 0.35}px; height: ${size * 0.35}px;`;
+    el.appendChild(inner);
+
+    // Shrinking ring showing time left
+    const ring = document.createElement('div');
+    ring.className = 'target-ring';
+    ring.style.cssText = `
+      width: ${size}px; height: ${size}px;
+      top: 0; left: 0;
+      animation-duration: ${lifespan}ms;
+    `;
+    el.appendChild(ring);
+
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      hitTarget(id, x, y, size, palette);
+    });
+
+    arena.appendChild(el);
+
+    // Trigger entrance animation
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => el.classList.add('visible'));
+    });
+
+    const disappearTimer = setTimeout(() => missTarget(id), lifespan);
+    targets.set(id, { el, spawnTime: Date.now(), lifespan, disappearTimer, x, y, size, palette });
+  }
+
+  function hitTarget(id, x, y, size, palette) {
+    if (!gameActive || !targets.has(id)) return;
+    const t = targets.get(id);
+    clearTimeout(t.disappearTimer);
+
+    const rt = Date.now() - t.spawnTime;
+    reactionTimes.push(rt);
+    hits++;
+
+    // Score: faster + smaller = more points
+    const timeBonus = Math.max(0, 1 - rt / t.lifespan);
+    const sizeBonus = 1 - (t.size - DIFFICULTIES[difficulty].minSize) /
+                          (DIFFICULTIES[difficulty].maxSize - DIFFICULTIES[difficulty].minSize);
+    const pts = Math.round(50 + timeBonus * 150 + sizeBonus * 100);
+    score += pts;
+
+    // Hit animation
+    t.el.classList.add('hit');
+
+    // Flash burst
+    spawnFlash(x, y, size, t.palette.glow);
+    showLabel(x, y, `+${pts}`, '#c8b8ff');
+    showLabel(x, y - 22, `${rt}ms`, '#aaa');
+
+    setTimeout(() => { if (t.el.parentNode) t.el.remove(); }, 200);
+    targets.delete(id);
+    updateHUD();
+  }
+
+  function missTarget(id) {
+    if (!targets.has(id)) return;
+    const t = targets.get(id);
+    misses++;
+    score = Math.max(0, score - 15);
+
+    t.el.classList.add('hit'); // shrink out
+    setTimeout(() => { if (t.el.parentNode) t.el.remove(); }, 200);
+    targets.delete(id);
+    updateHUD();
+  }
+
+  function spawnFlash(x, y, size, color) {
+    const flash = document.createElement('div');
+    flash.className = 'hit-flash';
+    flash.style.cssText = `
+      left: ${x}px; top: ${y}px;
+      width: ${size}px; height: ${size}px;
+      background: radial-gradient(circle, white 0%, ${color} 60%, transparent 100%);
+    `;
+    arena.appendChild(flash);
+    setTimeout(() => flash.remove(), 400);
+  }
+
+  function showLabel(x, y, text, color) {
+    const lbl = document.createElement('div');
+    lbl.className = 'reaction-label';
+    lbl.style.cssText = `left: ${x}px; top: ${y}px; color: ${color};`;
+    lbl.textContent = text;
+    arena.appendChild(lbl);
+    setTimeout(() => lbl.remove(), 900);
+  }
+
+  function updateHUD() {
+    scoreDisplay.textContent = score;
+    hitsDisplay.textContent = hits;
+    missesDisplay.textContent = misses;
+    if (reactionTimes.length > 0) {
+      const avg = Math.round(reactionTimes.reduce((a, b) => a + b, 0) / reactionTimes.length);
+      avgDisplay.textContent = avg;
+    } else {
+      avgDisplay.textContent = '—';
+    }
+  }
+
+  function endGame() {
+    gameActive = false;
+    clearInterval(spawnTimer);
+    // Remove remaining targets
+    targets.forEach(t => {
+      clearTimeout(t.disappearTimer);
+      t.el.remove();
+    });
+    targets.clear();
+
+    const avg = reactionTimes.length > 0
+      ? Math.round(reactionTimes.reduce((a,b) => a+b, 0) / reactionTimes.length)
+      : 0;
+    const best = reactionTimes.length > 0 ? Math.min(...reactionTimes) : 0;
+    const accuracy = (hits + misses) > 0 ? Math.round((hits / (hits + misses)) * 100) : 0;
+
+    overlay.innerHTML = `
+      <h1>Results</h1>
+      <div id="results-grid">
+        <div class="result-card"><div class="val">${score}</div><div class="lbl">Score</div></div>
+        <div class="result-card"><div class="val">${hits}</div><div class="lbl">Hits</div></div>
+        <div class="result-card"><div class="val">${accuracy}%</div><div class="lbl">Accuracy</div></div>
+        <div class="result-card"><div class="val">${avg}ms</div><div class="lbl">Avg React.</div></div>
+        <div class="result-card"><div class="val">${best > 0 ? best+'ms' : '—'}</div><div class="lbl">Best React.</div></div>
+        <div class="result-card"><div class="val">${misses}</div><div class="lbl">Missed</div></div>
+      </div>
+      <div id="difficulty-row">
+        <button class="diff-btn ${difficulty==='easy'?'active':''}" onclick="setDifficulty('easy')">Easy</button>
+        <button class="diff-btn ${difficulty==='normal'?'active':''}" onclick="setDifficulty('normal')">Normal</button>
+        <button class="diff-btn ${difficulty==='hard'?'active':''}" onclick="setDifficulty('hard')">Hard</button>
+      </div>
+      <button class="btn" onclick="startGame()">Play Again</button>
+    `;
+    overlay.style.display = 'flex';
+
+    // Reset timer bar
+    timerBar.style.transition = 'none';
+    timerBar.style.width = '100%';
+  }
+
+  // Miss click on arena (not on a target)
+  arena.addEventListener('click', (e) => {
+    if (!gameActive) return;
+    if (e.target === arena) {
+      const miss = document.createElement('div');
+      miss.className = 'miss-flash';
+      miss.style.cssText = `left: ${e.offsetX}px; top: ${e.offsetY}px;`;
+      arena.appendChild(miss);
+      setTimeout(() => miss.remove(), 350);
+    }
+  });
+</script>
+</body>
+</html>
