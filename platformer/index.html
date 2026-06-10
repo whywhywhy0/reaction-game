@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Fogwalk</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #06060f; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; color: #fff; }
+    canvas { display: block; position: fixed; top: 0; left: 0; }
+
+    #ui {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 7px 18px; background: rgba(0,0,0,0.7); backdrop-filter: blur(6px);
+      pointer-events: none; height: 38px;
+    }
+    #ui span { font-size: 12px; opacity: 0.9; letter-spacing: .3px; }
+
+    /* EVENT BANNER */
+    #event-banner {
+      position: fixed; top: 42px; left: 50%; transform: translateX(-50%);
+      z-index: 15; pointer-events: none;
+      display: flex; flex-direction: column; align-items: center; gap: 5px;
+      opacity: 0; transition: opacity 0.4s;
+    }
+    #event-banner.show { opacity: 1; }
+    #event-name {
+      font-size: 17px; font-weight: 800; padding: 5px 18px; border-radius: 20px;
+      border: 2px solid currentColor; background: rgba(0,0,0,0.85);
+      white-space: nowrap;
+    }
+    #event-bar-wrap { width: 180px; height: 3px; background: rgba(255,255,255,0.15); border-radius: 2px; }
+    #event-bar { height: 100%; border-radius: 2px; }
+
+    /* ITEM HUD — top-left, below the top bar */
+    #item-hud {
+      position: fixed; top: 44px; left: 10px; z-index: 11;
+      display: flex; flex-direction: column; gap: 5px; pointer-events: none;
+    }
+    .item-chip {
+      display: flex; align-items: center; gap: 7px;
+      background: rgba(0,0,0,0.78); padding: 4px 9px 4px 7px;
+      border-radius: 20px; border-left: 3px solid transparent;
+    }
+    .chip-icon { font-size: 13px; line-height: 1; }
+    .chip-label { font-size: 11px; font-weight: 700; }
+    .chip-bar-wrap { width: 50px; height: 3px; background: rgba(255,255,255,0.12); border-radius: 2px; }
+    .chip-bar { height: 100%; border-radius: 2px; transition: width .1s linear; }
+    .chip-secs { font-size: 10px; color: #64748b; min-width: 18px; text-align: right; }
+
+    /* GOAL ARROW */
+    #goal-arrow {
+      position: fixed; z-index: 9; pointer-events: none; display: none;
+      font-size: 12px; font-weight: 700; color: #4ade80;
+      text-shadow: 0 0 8px #22c55e; background: rgba(0,0,0,0.6);
+      padding: 3px 8px; border-radius: 10px;
+    }
+
+    /* LEVEL SELECT */
+    #level-select {
+      position: fixed; inset: 0; z-index: 30;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+      background: #06060f; overflow-y: auto; padding: 28px 20px 40px;
+    }
+    #level-select h1 {
+      font-size: 46px; font-weight: 900; letter-spacing: -1px; margin-bottom: 4px;
+      background: linear-gradient(135deg, #a78bfa, #818cf8);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .ls-sub { color: #475569; font-size: 13px; text-align: center; margin-bottom: 24px; line-height: 1.6; }
+    .ls-sub b { color: #94a3b8; }
+    .level-grid {
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      gap: 10px; width: 100%; max-width: 680px; margin-bottom: 20px;
+    }
+    .lvl-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 13px 6px; border-radius: 12px; border: 2px solid transparent;
+      background: rgba(255,255,255,0.04); cursor: pointer; gap: 3px;
+      transition: transform .12s, background .15s; position: relative; min-height: 74px;
+    }
+    .lvl-btn:hover { transform: translateY(-3px); background: rgba(255,255,255,0.09); }
+    .lvl-btn .ln  { font-size: 22px; font-weight: 800; }
+    .lvl-btn .ld  { font-size: 9px; letter-spacing: 1px; text-transform: uppercase; opacity: 0.5; margin-top: 1px; }
+    .lvl-btn .lck { position: absolute; top: 5px; right: 7px; font-size: 11px; color: #4ade80; }
+    .ls-note { color: #334155; font-size: 12px; text-align: center; max-width: 580px; }
+
+    /* WIN OVERLAY */
+    #overlay {
+      position: fixed; inset: 0; z-index: 25;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(4,4,14,0.96); backdrop-filter: blur(10px); gap: 14px;
+    }
+    #ov-title {
+      font-size: 50px; font-weight: 900; letter-spacing: -1px;
+      background: linear-gradient(135deg, #a78bfa, #818cf8);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    #ov-sub  { color: #94a3b8; text-align: center; max-width: 420px; line-height: 1.8; font-size: 15px; }
+    #ov-hint { color: #6366f1; font-size: 13px; font-style: italic; min-height: 18px; }
+    .btn-row { display: flex; gap: 10px; }
+    .btn {
+      padding: 11px 32px; border-radius: 50px; border: none; cursor: pointer;
+      background: linear-gradient(135deg, #7c3aed, #4f46e5);
+      color: #fff; font-size: 15px; font-weight: 700;
+      box-shadow: 0 4px 22px rgba(124,58,237,0.4); transition: transform .1s;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn.sec { background: rgba(255,255,255,0.07); box-shadow: none; border: 1px solid rgba(255,255,255,0.13); }
+
+    /* WIN OVERLAY — lore fragment box */
+    #ov-lore-box {
+      width: 100%; max-width: 460px; background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(167,139,250,0.25); border-radius: 12px;
+      padding: 14px 18px; display: none; flex-direction: column; gap: 6px;
+    }
+    #ov-lore-label {
+      font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+      color: #a78bfa; font-weight: 700;
+    }
+    #ov-lore-title { font-size: 15px; font-weight: 800; color: #e2e8f0; }
+    #ov-lore-text  { font-size: 13px; color: #94a3b8; line-height: 1.7; max-height: 110px; overflow-y: auto; }
+    #ov-lore-more  {
+      font-size: 11px; color: #6366f1; cursor: pointer; text-decoration: underline;
+      align-self: flex-end; margin-top: 2px; background: none; border: none;
+    }
+    #ov-lore-more:hover { color: #a78bfa; }
+
+    /* LORE PANEL (journal) */
+    #lore-panel {
+      position: fixed; inset: 0; z-index: 40;
+      display: none; flex-direction: column;
+      background: rgba(4,4,14,0.98); backdrop-filter: blur(12px);
+    }
+    #lore-top {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 22px; border-bottom: 1px solid rgba(255,255,255,0.07);
+      flex-shrink: 0;
+    }
+    #lore-top h2 {
+      font-size: 18px; font-weight: 900; letter-spacing: .5px;
+      background: linear-gradient(135deg,#a78bfa,#818cf8);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    #lore-top span { font-size: 12px; color: #475569; }
+    #lore-close {
+      padding: 6px 16px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.13);
+      background: rgba(255,255,255,0.06); color: #94a3b8; font-size: 13px;
+      cursor: pointer; transition: background .12s;
+    }
+    #lore-close:hover { background: rgba(255,255,255,0.12); }
+    #lore-body { display: flex; flex: 1; overflow: hidden; }
+    #lore-sidebar {
+      width: 230px; flex-shrink: 0; overflow-y: auto;
+      border-right: 1px solid rgba(255,255,255,0.07);
+      display: flex; flex-direction: column; padding: 10px 0;
+    }
+    .lore-entry {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 10px 16px; cursor: pointer; transition: background .1s;
+      border-left: 3px solid transparent;
+    }
+    .lore-entry:hover:not(.locked) { background: rgba(255,255,255,0.05); }
+    .lore-entry.active { background: rgba(167,139,250,0.1); border-left-color: #a78bfa; }
+    .lore-entry.locked { cursor: default; opacity: 0.35; }
+    .le-num  { font-size: 11px; font-weight: 700; color: #475569; min-width: 22px; padding-top: 2px; }
+    .le-info { display: flex; flex-direction: column; gap: 2px; }
+    .le-title { font-size: 12px; font-weight: 700; color: #cbd5e1; line-height: 1.3; }
+    .le-lock  { font-size: 10px; color: #334155; }
+    #lore-main {
+      flex: 1; overflow-y: auto; padding: 36px 44px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    #lore-main-num   { font-size: 11px; color: #6366f1; letter-spacing: 2px; text-transform: uppercase; font-weight: 700; }
+    #lore-main-title { font-size: 26px; font-weight: 900; color: #f1f5f9; line-height: 1.2; }
+    #lore-main-text  { font-size: 15px; color: #94a3b8; line-height: 1.85; max-width: 620px; }
+    #lore-empty { font-size: 15px; color: #334155; font-style: italic; margin: auto; }
+
+    /* Lore button on level select */
+    #lore-open-btn {
+      display: flex; align-items: center; gap: 8px;
+      padding: 9px 22px; border-radius: 50px;
+      border: 1px solid rgba(167,139,250,0.3); background: rgba(167,139,250,0.07);
+      color: #a78bfa; font-size: 13px; font-weight: 700; cursor: pointer;
+      transition: background .13s, border-color .13s; margin-top: 4px;
+    }
+    #lore-open-btn:hover { background: rgba(167,139,250,0.15); border-color: rgba(167,139,250,0.5); }
+    #lore-count-badge {
+      background: #a78bfa; color: #1e1b4b; font-size: 10px; font-weight: 900;
+      padding: 1px 6px; border-radius: 10px; min-width: 18px; text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<div id="ui">
+  <span id="ui-level">Level 1 / 20</span>
+  <span id="ui-mid"></span>
+  <span id="ui-info">Deaths: 0</span>
+</div>
+
+<div id="event-banner">
+  <div id="event-name"></div>
+  <div id="event-bar-wrap"><div id="event-bar"></div></div>
+</div>
+
+<div id="item-hud"></div>
+
+<div id="goal-arrow">EXIT ▶</div>
+<canvas id="c"></canvas>
+
+<!-- LEVEL SELECT -->
+<div id="level-select">
+  <h1>Fogwalk</h1>
+  <p class="ls-sub">
+    <b>A / D</b> or <b>← →</b> to move &nbsp;·&nbsp; <b>W / Space / ↑</b> to jump (double-jump)<br>
+    Reach the <b style="color:#4ade80">glowing exit</b> · Collect items on platforms · Events every 45 s
+  </p>
+  <div class="level-grid" id="level-grid"></div>
+  <button id="lore-open-btn" onclick="openLorePanel(-1)">
+    📖 Cartographer's Journal <span id="lore-count-badge">0</span>
+  </button>
+  <p class="ls-note" style="margin-top:12px">
+    Items: ⚡ Double Speed &nbsp;·&nbsp; ↑↑↑ Triple Jump &nbsp;·&nbsp; ☂ Parachute &nbsp;·&nbsp; ◎ Night Vision<br>
+    Events: Gravity Flip · Controls Flip · Blackout · Speed Surge · Tremor
+  </p>
+</div>
+
+<!-- WIN OVERLAY -->
+<div id="overlay">
+  <div id="ov-title">Level Clear!</div>
+  <p id="ov-sub"></p>
+  <div id="ov-lore-box">
+    <div id="ov-lore-label">📖 Fragment Discovered</div>
+    <div id="ov-lore-title"></div>
+    <div id="ov-lore-text"></div>
+    <button id="ov-lore-more" onclick="openLorePanelFromWin()">Read in Journal →</button>
+  </div>
+  <p id="ov-hint"></p>
+  <div class="btn-row">
+    <button class="btn sec" onclick="showLevelSelect()">Level Select</button>
+    <button class="btn" id="ov-next">Next Level →</button>
+  </div>
+</div>
+
+<!-- LORE PANEL -->
+<div id="lore-panel">
+  <div id="lore-top">
+    <h2>📖 Cartographer's Journal</h2>
+    <span id="lore-progress"></span>
+    <button id="lore-close" onclick="closeLorePanel()">← Back</button>
+  </div>
+  <div id="lore-body">
+    <div id="lore-sidebar"></div>
+    <div id="lore-main">
+      <div id="lore-empty">Select a fragment from the sidebar.</div>
+      <div id="lore-main-num"   style="display:none"></div>
+      <div id="lore-main-title" style="display:none"></div>
+      <div id="lore-main-text"  style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ─── Canvas ──────────────────────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+let SW, SH;
+const resize = () => { SW = canvas.width = window.innerWidth; SH = canvas.height = window.innerHeight; };
+resize();
+window.addEventListener('resize', resize);
+
+// ─── Constants ───────────────────────────────────────────────────────────────
+const GRAV       = 1600;
+const JUMP_V     = -680;
+const BASE_SPD   = 240;
+const P_W        = 20;
+const P_H        = 26;
+const COYOTE_T   = 100;
+const EVENT_DUR  = 15000;
+const EVENT_COOL = 45000;
+const ITEM_SPAWN_INTERVAL = 9000;   // ms between spawn attempts
+const ITEM_LIFE           = 20000;  // ms before item despawns
+const MAX_ITEMS           = 4;      // max simultaneous world items
+
+// ─── Input ───────────────────────────────────────────────────────────────────
+const keys = {};
+let jumpQueued = false;
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+  if (['KeyW','Space','ArrowUp'].includes(e.code)) jumpQueued = true;
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// ─── Item types ──────────────────────────────────────────────────────────────
+const ITEM_TYPES = [
+  {
+    id: 'speed', label: '2× Speed', icon: '⚡', col: '#eab308',
+    duration: 9000,
+    apply(s)  { s.itemSpdMult = 2; },
+    remove(s) { s.itemSpdMult = 1; },
+  },
+  {
+    id: 'jump', label: 'Triple Jump', icon: '↑', col: '#a78bfa',
+    duration: 12000,
+    apply(s)  { s.maxJumps = 3; s.p.jumpsLeft = Math.min(s.p.jumpsLeft + 1, 3); },
+    remove(s) { s.maxJumps = 2; s.p.jumpsLeft = Math.min(s.p.jumpsLeft, 2); },
+  },
+  {
+    id: 'chute', label: 'Parachute', icon: '☂', col: '#22d3ee',
+    duration: 13000,
+    apply(s)  { s.parachute = true; },
+    remove(s) { s.parachute = false; },
+  },
+  {
+    id: 'nightvision', label: 'Night Vision', icon: '◎', col: '#4ade80',
+    duration: 11000,
+    apply(s)  { s.visionBoost = 3; },
+    remove(s) { s.visionBoost = 1; },
+  },
+];
+
+// ─── Events ──────────────────────────────────────────────────────────────────
+const EVENTS = [
+  {
+    id: 'gravity',  name: '↑ Gravity Inverted', col: '#f43f5e',
+    apply(s)  { s.gravDir = -1; s.p.jumpsLeft = s.maxJumps; },
+    remove(s) { s.gravDir =  1; s.p.vy = 0; s.p.jumpsLeft = s.maxJumps; },
+  },
+  {
+    id: 'controls', name: '⇄ Controls Inverted', col: '#f97316',
+    apply(s)  { s.ctrlDir = -1; },
+    remove(s) { s.ctrlDir =  1; },
+  },
+  {
+    id: 'blackout', name: '◉ Blackout', col: '#818cf8',
+    apply(s)  { s.visionEventMult = 0.26; },
+    remove(s) { s.visionEventMult = 1;    },
+  },
+  {
+    id: 'speed',    name: '⚡ Speed Surge', col: '#eab308',
+    apply(s)  { s.spdMult = 2.6; },
+    remove(s) { s.spdMult = 1;   },
+  },
+  {
+    id: 'tremor',   name: '⊕ Tremor', col: '#8b5cf6',
+    apply(s)  { s.tremorAmt = 9; },
+    remove(s) { s.tremorAmt = 0; },
+  },
+];
+let lastEvIdx = -1;
+function pickEvent() {
+  let i; do { i = Math.floor(Math.random() * EVENTS.length); } while (i === lastEvIdx);
+  lastEvIdx = i; return EVENTS[i];
+}
+
+// ─── Level helpers ────────────────────────────────────────────────────────────
+const solid  = (x,y,w)       => ({x,y,w,h:16});
+const stable = (x,y,w)       => ({x,y,w,h:16,stable:true});
+const fake   = (x,y,w)       => ({x,y,w,h:16,fake:true});
+const mov    = (x,y,w,mr,ms) => ({x,y,w,h:16,moving:true,mox:x,mrange:mr,mspd:ms});
+
+// ─── Levels ───────────────────────────────────────────────────────────────────
+const LEVELS = [
+  { vision:360, shiftEvery:5500, shiftP:0.20, hint:'Double-jump available. Find the items.',
+    plats:[stable(40,440,110),solid(300,400,90),solid(550,370,90),solid(800,400,90),
+           solid(1050,360,90),solid(1300,380,90),solid(1550,340,90),stable(1810,310,110)],
+    start:{x:100,y:410}, goal:{x:1870,y:260}, worldW:2020, worldH:510 },
+
+  { vision:330, shiftEvery:4800, shiftP:0.30, hint:'Look away and things rearrange.',
+    plats:[stable(40,450,110),solid(310,410,85),fake(560,370,85),solid(810,400,85),
+           solid(1060,360,85),fake(1310,330,85),solid(1560,360,85),solid(1810,320,85),stable(2060,290,110)],
+    start:{x:100,y:420}, goal:{x:2120,y:240}, worldW:2250, worldH:510 },
+
+  { vision:310, shiftEvery:4200, shiftP:0.38, hint:'Not every landing is what it seems.',
+    plats:[stable(40,450,110),solid(320,410,80),fake(580,370,80),solid(840,400,80),
+           fake(1100,360,80),solid(1360,330,80),fake(1620,360,80),solid(1880,310,80),stable(2140,280,110)],
+    start:{x:100,y:420}, goal:{x:2200,y:230}, worldW:2340, worldH:510 },
+
+  { vision:290, shiftEvery:3800, shiftP:0.43, hint:'Some things move even in the light.',
+    plats:[stable(40,450,110),mov(310,410,75,60,75),fake(570,370,75),solid(830,400,75),
+           mov(1090,360,75,65,85),fake(1350,325,75),solid(1610,355,75),mov(1870,305,75,55,80),stable(2130,275,110)],
+    start:{x:100,y:420}, goal:{x:2190,y:225}, worldW:2340, worldH:510 },
+
+  { vision:270, shiftEvery:3400, shiftP:0.48, hint:'Your lantern dims. Trust the platforms.',
+    plats:[stable(40,450,110),mov(315,410,70,60,88),fake(585,370,70),solid(855,395,70),
+           fake(1125,355,70),mov(1395,315,70,65,95),solid(1665,345,70),fake(1935,295,70),
+           solid(2205,255,70),stable(2475,225,110)],
+    start:{x:100,y:420}, goal:{x:2535,y:175}, worldW:2690, worldH:510 },
+
+  { vision:250, shiftEvery:2900, shiftP:0.53, hint:'The gaps grow. The dark remembers.',
+    plats:[stable(40,455,110),solid(325,415,65),mov(605,375,65,60,98),fake(885,400,65),
+           solid(1165,360,65),fake(1445,320,65),mov(1725,350,65,55,90),solid(2005,300,65),
+           fake(2285,260,65),stable(2565,230,110)],
+    start:{x:100,y:425}, goal:{x:2625,y:180}, worldW:2790, worldH:510 },
+
+  { vision:230, shiftEvery:2500, shiftP:0.58, hint:'Memorise, then leap.',
+    plats:[stable(40,455,110),mov(340,415,62,60,105),fake(640,370,62),solid(940,400,62),
+           fake(1240,355,62),solid(1540,310,62),mov(1840,340,62,55,100),fake(2140,290,62),
+           solid(2440,250,62),stable(2740,220,110)],
+    start:{x:100,y:425}, goal:{x:2800,y:170}, worldW:2960, worldH:510 },
+
+  { vision:210, shiftEvery:2200, shiftP:0.63, hint:'Memory is a liability here.',
+    plats:[stable(40,460,110),solid(340,420,60),mov(640,380,60,55,108),fake(940,410,60),
+           solid(1240,365,60),fake(1540,320,60),solid(1840,350,60),mov(2140,300,60,60,112),
+           fake(2440,255,60),solid(2740,225,60),stable(3040,195,110)],
+    start:{x:100,y:430}, goal:{x:3100,y:145}, worldW:3270, worldH:510 },
+
+  { vision:190, shiftEvery:1900, shiftP:0.68, hint:'The world reshapes between blinks.',
+    plats:[stable(40,460,110),mov(350,420,57,55,115),fake(657,378,57),solid(964,407,57),
+           fake(1271,363,57),mov(1578,318,57,60,118),solid(1885,347,57),fake(2192,297,57),
+           solid(2499,252,57),mov(2806,220,57,50,110),stable(3113,190,110)],
+    start:{x:100,y:430}, goal:{x:3173,y:140}, worldW:3350, worldH:510 },
+
+  { vision:170, shiftEvery:1600, shiftP:0.73, hint:'See only what is near.',
+    plats:[stable(40,460,110),fake(355,420,55),mov(665,378,55,55,122),solid(975,407,55),
+           fake(1285,363,55),solid(1595,318,55),mov(1905,346,55,58,118),fake(2215,296,55),
+           solid(2525,251,55),fake(2835,218,55),stable(3145,188,110)],
+    start:{x:100,y:430}, goal:{x:3205,y:138}, worldW:3370, worldH:510 },
+
+  { vision:160, shiftEvery:1300, shiftP:0.77, hint:'The familiar becomes treacherous.',
+    plats:[stable(40,460,105),solid(385,418,52),mov(730,374,52,55,128),fake(1075,404,52),
+           mov(1420,360,52,52,132),solid(1765,315,52),fake(2110,344,52),solid(2455,294,52),
+           mov(2800,249,52,50,125),stable(3145,219,105)],
+    start:{x:100,y:430}, goal:{x:3200,y:169}, worldW:3370, worldH:510 },
+
+  { vision:155, shiftEvery:1200, shiftP:0.79, hint:'You think you know where you stand.',
+    plats:[stable(40,465,105),fake(390,422,50),mov(740,376,50,54,133),solid(1090,330,50),
+           fake(1440,363,50),solid(1790,316,50),mov(2140,270,50,56,136),fake(2490,304,50),
+           solid(2840,257,50),mov(3190,210,50,52,130),stable(3540,180,105)],
+    start:{x:100,y:435}, goal:{x:3595,y:130}, worldW:3770, worldH:510 },
+
+  { vision:148, shiftEvery:1100, shiftP:0.81, hint:'Almost everything lies.',
+    plats:[stable(40,465,105),fake(396,422,50),fake(752,378,50),solid(1108,335,50),
+           fake(1464,368,50),fake(1820,322,50),fake(2176,277,50),solid(2532,310,50),
+           fake(2888,264,50),fake(3244,218,50),stable(3600,188,105)],
+    start:{x:100,y:435}, goal:{x:3655,y:138}, worldW:3830, worldH:510 },
+
+  { vision:140, shiftEvery:1050, shiftP:0.82, hint:'The platforms move like thoughts.',
+    plats:[stable(40,465,105),mov(400,422,50,55,130),mov(760,378,50,58,138),fake(1120,332,50),
+           mov(1480,365,50,52,133),mov(1840,319,50,56,140),solid(2200,273,50),mov(2560,306,50,54,136),
+           mov(2920,260,50,52,130),fake(3280,213,50),stable(3640,183,105)],
+    start:{x:100,y:435}, goal:{x:3695,y:133}, worldW:3870, worldH:510 },
+
+  { vision:133, shiftEvery:1000, shiftP:0.84, hint:'Precision or nothing.',
+    plats:[stable(40,465,100),solid(405,422,48),fake(768,376,48),mov(1131,330,48,54,135),
+           fake(1494,363,48),solid(1857,317,48),fake(2220,271,48),mov(2583,305,48,52,138),
+           fake(2946,258,48),solid(3309,212,48),stable(3672,182,100)],
+    start:{x:100,y:435}, goal:{x:3722,y:132}, worldW:3890, worldH:510 },
+
+  { vision:125, shiftEvery:950, shiftP:0.85, hint:'You have only instinct left.',
+    plats:[stable(40,465,100),mov(410,422,47,52,138),fake(777,376,47),solid(1144,330,47),
+           fake(1511,363,47),mov(1878,317,47,54,142),fake(2245,271,47),solid(2612,305,47),
+           mov(2979,258,47,50,136),fake(3346,212,47),stable(3713,182,100)],
+    start:{x:100,y:435}, goal:{x:3763,y:132}, worldW:3940, worldH:510 },
+
+  { vision:117, shiftEvery:900, shiftP:0.87, hint:'The fakes outnumber the real.',
+    plats:[stable(40,468,100),fake(415,425,46),fake(785,379,46),fake(1155,333,46),
+           solid(1525,367,46),fake(1895,320,46),fake(2265,274,46),solid(2635,308,46),
+           fake(3005,261,46),fake(3375,215,46),stable(3745,185,100)],
+    start:{x:100,y:438}, goal:{x:3795,y:135}, worldW:3970, worldH:510 },
+
+  { vision:108, shiftEvery:850, shiftP:0.88, hint:'Distance is deception.',
+    plats:[stable(40,468,100),solid(418,425,45),mov(791,379,45,52,140),fake(1164,333,45),
+           solid(1537,368,45),fake(1910,322,45),mov(2283,276,45,50,145),fake(2656,310,45),
+           solid(3029,263,45),mov(3402,217,45,52,138),fake(3775,252,45),solid(4148,205,45),
+           stable(4521,175,100)],
+    start:{x:100,y:438}, goal:{x:4571,y:125}, worldW:4760, worldH:510 },
+
+  { vision:96, shiftEvery:780, shiftP:0.90, hint:'Near-blind. Near-done.',
+    plats:[stable(40,470,100),fake(422,427,45),mov(799,381,45,50,143),solid(1176,335,45),
+           fake(1553,369,45),solid(1930,323,45),fake(2307,277,45),mov(2684,312,45,52,146),
+           fake(3061,265,45),solid(3438,219,45),fake(3815,254,45),mov(4192,207,45,50,140),
+           stable(4569,177,100)],
+    start:{x:100,y:440}, goal:{x:4619,y:127}, worldW:4810, worldH:510 },
+
+  { vision:80, shiftEvery:700, shiftP:0.95, hint:'See only what is near. Remember nothing.',
+    plats:[stable(40,470,100),fake(432,427,43),solid(819,381,43),mov(1206,335,43,50,148),
+           fake(1593,369,43),mov(1980,323,43,52,152),fake(2367,277,43),solid(2754,312,43),
+           fake(3141,265,43),mov(3528,219,43,48,146),fake(3915,255,43),solid(4302,208,43),
+           fake(4689,245,43),mov(5076,198,43,50,144),solid(5463,151,43),stable(5850,121,100)],
+    start:{x:100,y:440}, goal:{x:5900,y:71}, worldW:6100, worldH:510 },
+];
+
+// ─── State ────────────────────────────────────────────────────────────────────
+let S = null, gameActive = false, animId = null, lvl = 0;
+const completed = new Set();
+
+function mkState(li) {
+  const def = LEVELS[li];
+  return {
+    def,
+    plats: def.plats.map((p, i) => ({
+      x: p.x, y: p.y, w: p.w, h: p.h,
+      stable:!!p.stable, isFake:!!p.fake, isMoving:!!p.moving,
+      mox: p.mox||p.x, mrange: p.mrange||0, mspd: p.mspd||0,
+      mt: Math.random()*Math.PI*2, vx: 0,
+      collapsed: false, collapseT: 0,
+      inSight: false, shiftGlow: 0,
+      id: i,
+    })),
+    p: {
+      x: def.start.x, y: def.start.y,
+      vx: 0, vy: 0,
+      onGround: false, coyote: 0,
+      jumpsLeft: 2,
+    },
+    cam: { x: 0, y: 0 },
+    // event modifiers
+    gravDir:        1,
+    ctrlDir:        1,
+    visionEventMult:1,
+    spdMult:        1,
+    tremorAmt:      0,
+    activeEvent:    null,
+    eventTimer:     0,
+    eventCooldown:  EVENT_COOL,
+    // item modifiers
+    itemSpdMult:  1,
+    maxJumps:     2,
+    parachute:    false,
+    visionBoost:  1,
+    activeItems:  [],   // { type, timer }
+    items:        [],   // world items
+    itemSpawnT:   ITEM_SPAWN_INTERVAL,
+    // misc
+    shiftT:  def.shiftEvery,
+    deaths:  0,
+    sparks:  [],
+    trail:   [],
+    lastTs:  null,
+  };
+}
+
+// ─── Physics ──────────────────────────────────────────────────────────────────
+function overlap(ax,ay,aw,ah, bx,by,bw,bh) {
+  return ax<bx+bw && ax+aw>bx && ay<by+bh && ay+ah>by;
+}
+function platSolid(pl) {
+  return !(pl.collapsed && pl.collapseT <= 0);
+}
+
+function resolve(p, plats, dt, gravDir, parachute) {
+  // Gravity + terminal velocity (parachute reduces fall speed)
+  p.vy += GRAV * dt * gravDir;
+  const falling = p.vy * gravDir > 0;
+  const maxFall = (parachute && falling) ? 110 : 1100;
+  p.vy = gravDir > 0 ? Math.min(p.vy, maxFall) : Math.max(p.vy, -maxFall);
+
+  // X pass
+  p.x += p.vx * dt;
+  for (const pl of plats) {
+    if (!platSolid(pl)) continue;
+    if (!overlap(p.x,p.y,P_W,P_H, pl.x,pl.y,pl.w,pl.h)) continue;
+    const pcx = p.x+P_W/2, plcx = pl.x+pl.w/2;
+    if (pcx < plcx) p.x = pl.x - P_W; else p.x = pl.x + pl.w;
+    p.vx = 0;
+  }
+
+  // Y pass
+  p.y += p.vy * dt;
+  p.onGround = false;
+  for (const pl of plats) {
+    if (!platSolid(pl)) continue;
+    if (!overlap(p.x,p.y,P_W,P_H, pl.x,pl.y,pl.w,pl.h)) continue;
+    const pcy = p.y+P_H/2, plcy = pl.y+pl.h/2;
+    if ((pcy - plcy) * gravDir < 0) {
+      // landing surface
+      p.y = gravDir > 0 ? pl.y - P_H : pl.y + pl.h;
+      p.vy = 0; p.onGround = true; p.coyote = COYOTE_T;
+      p.jumpsLeft = S.maxJumps;
+      if (pl.isFake && !pl.collapsed) { pl.collapsed = true; pl.collapseT = 480; }
+      if (pl.isMoving) p.x += pl.vx * dt;
+    } else {
+      p.y = gravDir > 0 ? pl.y + pl.h : pl.y - P_H;
+      if (p.vy * gravDir < 0) p.vy = 0;
+    }
+  }
+}
+
+// ─── Sparks ───────────────────────────────────────────────────────────────────
+function addSparks(wx, wy, col, n=8) {
+  for (let i=0; i<n; i++) {
+    const a=Math.random()*Math.PI*2, sp=50+Math.random()*90;
+    S.sparks.push({x:wx,y:wy, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp,
+                   life:320+Math.random()*300, max:620, col});
+  }
+}
+
+// ─── Items ────────────────────────────────────────────────────────────────────
+function spawnItem() {
+  if (!S || S.items.length >= MAX_ITEMS) return;
+  // Pick a random non-stable, solid platform
+  const candidates = S.plats.filter(pl =>
+    !pl.stable && platSolid(pl) &&
+    !S.items.some(it => it.platRef === pl)
+  );
+  if (candidates.length === 0) return;
+  const pl   = candidates[Math.floor(Math.random() * candidates.length)];
+  const type = ITEM_TYPES[Math.floor(Math.random() * ITEM_TYPES.length)];
+  S.items.push({ platRef: pl, type, life: ITEM_LIFE, bobT: Math.random()*Math.PI*2 });
+}
+
+function collectItem(item) {
+  S.items.splice(S.items.indexOf(item), 1);
+  const wx = item.platRef.x + item.platRef.w/2;
+  const wy = item.platRef.y - 18;
+  addSparks(wx, wy, item.type.col, 14);
+  // Reset timer if already active, otherwise apply fresh
+  const existing = S.activeItems.find(ai => ai.type.id === item.type.id);
+  if (existing) {
+    existing.timer = item.type.duration;
+  } else {
+    item.type.apply(S);
+    S.activeItems.push({ type: item.type, timer: item.type.duration });
+  }
+  refreshItemHud();
+}
+
+function refreshItemHud() {
+  const hud = document.getElementById('item-hud');
+  hud.innerHTML = '';
+  for (const ai of S.activeItems) {
+    const pct = Math.max(0, ai.timer / ai.type.duration * 100).toFixed(1);
+    const d   = document.createElement('div');
+    d.className = 'item-chip';
+    d.style.borderLeftColor = ai.type.col;
+    d.id = `chip-${ai.type.id}`;
+    d.innerHTML = `
+      <span class="chip-icon">${ai.type.icon}</span>
+      <span class="chip-label" style="color:${ai.type.col}">${ai.type.label}</span>
+      <div class="chip-bar-wrap"><div class="chip-bar" id="cbar-${ai.type.id}" style="width:${pct}%;background:${ai.type.col}"></div></div>
+      <span class="chip-secs" id="csec-${ai.type.id}">${Math.ceil(ai.timer/1000)}s</span>
+    `;
+    hud.appendChild(d);
+  }
+}
+
+// ─── Events ───────────────────────────────────────────────────────────────────
+function triggerEvent(ev) {
+  S.activeEvent = ev; S.eventTimer = EVENT_DUR;
+  ev.apply(S);
+  const en = document.getElementById('event-name');
+  en.textContent = ev.name; en.style.color = ev.col; en.style.borderColor = ev.col;
+  document.getElementById('event-bar').style.background = ev.col;
+  document.getElementById('event-banner').classList.add('show');
+}
+function endEvent() {
+  S.activeEvent.remove(S); S.activeEvent = null; S.eventCooldown = EVENT_COOL;
+  document.getElementById('event-banner').classList.remove('show');
+}
+
+// ─── Update ───────────────────────────────────────────────────────────────────
+function update(dt) {
+  const { def, plats, p, cam } = S;
+  const ms = dt * 1000;
+
+  // ── Event timing ──
+  if (S.activeEvent) {
+    S.eventTimer -= ms;
+    document.getElementById('event-bar').style.width = Math.max(0, S.eventTimer/EVENT_DUR*100) + '%';
+    if (S.eventTimer <= 0) endEvent();
+  } else {
+    S.eventCooldown -= ms;
+    if (S.eventCooldown <= 0) triggerEvent(pickEvent());
+  }
+
+  // ── Active item timers ──
+  let itemsChanged = false;
+  for (let i = S.activeItems.length-1; i >= 0; i--) {
+    S.activeItems[i].timer -= ms;
+    if (S.activeItems[i].timer <= 0) {
+      S.activeItems[i].type.remove(S);
+      S.activeItems.splice(i, 1);
+      itemsChanged = true;
+    }
+  }
+  // Update bar widths live
+  for (const ai of S.activeItems) {
+    const bar = document.getElementById(`cbar-${ai.type.id}`);
+    const sec = document.getElementById(`csec-${ai.type.id}`);
+    if (bar) bar.style.width = Math.max(0, ai.timer/ai.type.duration*100).toFixed(1) + '%';
+    if (sec) sec.textContent = Math.ceil(ai.timer/1000) + 's';
+  }
+  if (itemsChanged) refreshItemHud();
+
+  // ── Item spawning ──
+  S.itemSpawnT -= ms;
+  if (S.itemSpawnT <= 0) { S.itemSpawnT = ITEM_SPAWN_INTERVAL + Math.random()*4000; spawnItem(); }
+
+  // ── World items: life & collection ──
+  for (let i = S.items.length-1; i >= 0; i--) {
+    const it = S.items[i];
+    it.life -= ms;
+    it.bobT += dt;
+    // Remove if despawned or platform collapsed
+    if (it.life <= 0 || (it.platRef.collapsed && it.platRef.collapseT <= 0)) {
+      S.items.splice(i, 1); continue;
+    }
+    // Collect if player overlaps
+    const ix = it.platRef.x + it.platRef.w/2 - 11;
+    const iy = it.platRef.y - 36;
+    if (overlap(p.x, p.y, P_W, P_H, ix, iy, 22, 22)) collectItem(it);
+  }
+
+  // ── Moving platforms ──
+  for (const pl of plats) {
+    if (pl.isMoving) {
+      pl.mt += dt;
+      const nx = pl.mox + Math.sin(pl.mt * pl.mspd * Math.PI / 500) * pl.mrange;
+      pl.vx  = (nx - pl.x) / Math.max(dt, 0.001);
+      pl.x   = nx;
+    }
+    if (pl.collapsed && pl.collapseT > 0) pl.collapseT -= ms;
+    if (pl.shiftGlow > 0) pl.shiftGlow -= ms;
+  }
+
+  // ── Player input ──
+  const dx = (keys['KeyD']||keys['ArrowRight'] ? 1:0) - (keys['KeyA']||keys['ArrowLeft'] ? 1:0);
+  p.vx = dx * BASE_SPD * S.spdMult * S.itemSpdMult * S.ctrlDir;
+  p.coyote = Math.max(0, p.coyote - ms);
+
+  if (jumpQueued) {
+    const canJump = p.onGround || p.coyote > 0 || p.jumpsLeft > 0;
+    if (canJump) {
+      p.vy = JUMP_V * S.gravDir;
+      if (!p.onGround && p.coyote <= 0) {
+        p.jumpsLeft = Math.max(0, p.jumpsLeft - 1);
+        addSparks(p.x+P_W/2, p.y+P_H/2, '#a78bfa', 5);
+      }
+      p.coyote = 0;
+    }
+  }
+  jumpQueued = false;
+
+  resolve(p, plats, dt, S.gravDir, S.parachute);
+
+  // ── Speed trail ──
+  if (S.spdMult > 1.5 || S.itemSpdMult > 1.5) {
+    S.trail.push({ x: p.x+P_W/2, y: p.y+P_H/2, life: 180, max: 180 });
+  }
+  for (let i = S.trail.length-1; i >= 0; i--) {
+    S.trail[i].life -= ms;
+    if (S.trail[i].life <= 0) S.trail.splice(i, 1);
+  }
+
+  // ── Camera ──
+  const tcx = p.x + P_W/2 - SW/2;
+  const tcy = p.y + P_H/2 - SH * 0.55;
+  cam.x += (tcx - cam.x) * Math.min(1, dt*6);
+  cam.y += (tcy - cam.y) * Math.min(1, dt*6);
+  cam.x  = Math.max(0, Math.min(def.worldW - SW, cam.x));
+  cam.y  = Math.max(-300, Math.min(def.worldH - SH + 300, cam.y));
+  if (S.tremorAmt > 0) {
+    cam.x += (Math.random()-.5)*S.tremorAmt;
+    cam.y += (Math.random()-.5)*S.tremorAmt;
+  }
+
+  // ── Vision tracking & platform shift ──
+  const spx = p.x - cam.x + P_W/2;
+  const spy = p.y - cam.y + P_H/2;
+  const v   = def.vision * S.visionEventMult * S.visionBoost;
+
+  for (const pl of plats) {
+    const was = pl.inSight;
+    pl.inSight = (pl.x-cam.x+pl.w/2-spx)**2 + (pl.y-cam.y+pl.h/2-spy)**2 < v*v;
+    if (!was && pl.inSight && !pl.stable) pl.shiftGlow = 500;
+  }
+
+  S.shiftT -= ms;
+  if (S.shiftT <= 0) {
+    S.shiftT = def.shiftEvery;
+    for (const pl of plats) {
+      if (pl.stable || pl.isMoving || pl.inSight) continue;
+      if (Math.random() < def.shiftP) {
+        pl.x = Math.max(60, Math.min(def.worldW-pl.w-60, pl.x+(Math.random()-.5)*300));
+        pl.y = Math.max(50, Math.min(def.worldH-80,       pl.y+(Math.random()-.5)*140));
+        if (def.shiftP > 0.5 && Math.random() < 0.28) {
+          pl.isFake = Math.random() < 0.5;
+          pl.collapsed = false; pl.collapseT = 0;
+        }
+      }
+    }
+  }
+
+  // ── Sparks update ──
+  for (let i = S.sparks.length-1; i >= 0; i--) {
+    const s = S.sparks[i];
+    s.life -= ms; if (s.life <= 0) { S.sparks.splice(i,1); continue; }
+    s.x += s.vx*dt; s.y += s.vy*dt; s.vx *= .88; s.vy *= .88;
+  }
+
+  // ── Death ──
+  if (p.y > def.worldH+140 || p.y < -500) {
+    p.x = def.start.x; p.y = def.start.y; p.vx = 0; p.vy = 0;
+    p.jumpsLeft = S.maxJumps;
+    S.deaths++;
+    document.getElementById('ui-info').textContent = `Deaths: ${S.deaths}`;
+  }
+
+  // ── Win ──
+  const g = def.goal;
+  if (overlap(p.x,p.y,P_W,P_H, g.x,g.y,38,50)) {
+    gameActive = false; completed.add(lvl); updateLevelGrid(); showWin();
+  }
+
+  // ── HUD mid text ──
+  const emid = document.getElementById('ui-mid');
+  if (S.activeEvent) {
+    emid.textContent = `${S.activeEvent.name} — ${Math.ceil(S.eventTimer/1000)}s`;
+    emid.style.color = S.activeEvent.col;
+  } else {
+    emid.textContent = S.eventCooldown < 12000 ? `Event in ${Math.ceil(S.eventCooldown/1000)}s` : def.hint;
+    emid.style.color = S.eventCooldown < 12000 ? '#f59e0b' : '#64748b';
+  }
+}
+
+// ─── Render ───────────────────────────────────────────────────────────────────
+function drawItemWorld(ix, iy, type, bobT, alpha) {
+  const bob = Math.sin(bobT * 2.8) * 4;
+  const cy  = iy + bob;
+  const r   = 12;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.shadowColor = type.col; ctx.shadowBlur = 18;
+  // Diamond outline
+  ctx.strokeStyle = type.col; ctx.lineWidth = 2;
+  ctx.fillStyle   = type.col + '22';
+  ctx.beginPath();
+  ctx.moveTo(ix,    cy-r);
+  ctx.lineTo(ix+r,  cy);
+  ctx.lineTo(ix,    cy+r);
+  ctx.lineTo(ix-r,  cy);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  // Icon — unflip text if world is inverted
+  ctx.shadowBlur = 0;
+  ctx.fillStyle  = type.col;
+  ctx.font       = 'bold 12px system-ui';
+  ctx.textAlign  = 'center'; ctx.textBaseline = 'middle';
+  ctx.save();
+  ctx.translate(ix, cy);
+  if (S && S.gravDir === -1) ctx.scale(1, -1);
+  ctx.fillText(type.icon, 0, 0);
+  ctx.restore();
+  ctx.restore();
+}
+
+function render() {
+  const { def, plats, p, cam, sparks, trail } = S;
+  const v   = def.vision * S.visionEventMult * S.visionBoost;
+  const spx = p.x - cam.x;
+  const spy = p.y - cam.y;
+  const pcx = spx + P_W/2;
+  const pcy = spy + P_H/2;
+
+  ctx.fillStyle = '#06060f';
+  ctx.fillRect(0,0,SW,SH);
+
+  // Flip entire world canvas when gravity is inverted
+  ctx.save();
+  if (S.gravDir === -1) {
+    ctx.translate(0, SH);
+    ctx.scale(1, -1);
+  }
+
+  // Faint grid
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.014)'; ctx.lineWidth = 1;
+  const GS=64, gox=(((-cam.x%GS)+GS)%GS)|0, goy=(((-cam.y%GS)+GS)%GS)|0;
+  for (let gx=gox; gx<SW; gx+=GS){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,SH);ctx.stroke();}
+  for (let gy=goy; gy<SH; gy+=GS){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(SW,gy);ctx.stroke();}
+  ctx.restore();
+
+  // Speed trail
+  for (const t of trail) {
+    ctx.globalAlpha = (t.life/t.max)*0.4;
+    ctx.fillStyle   = '#eab308';
+    const tx=t.x-cam.x, ty=t.y-cam.y;
+    ctx.beginPath(); ctx.arc(tx,ty,6*(t.life/t.max),0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Platforms
+  for (const pl of plats) {
+    const sx = pl.x-cam.x, sy = pl.y-cam.y;
+    if (sx>SW+10||sx+pl.w<-10||sy>SH+10||sy+pl.h<-10) continue;
+    const dist2 = (sx+pl.w/2-pcx)**2+(sy+pl.h/2-pcy)**2;
+    const inV   = dist2 < v*v;
+    let alpha = inV ? 1 : 0.06;
+    if (pl.collapsed) alpha *= Math.max(0, pl.collapseT/480);
+    ctx.globalAlpha = alpha;
+    let col = pl.stable ? '#4ade80' : pl.isMoving ? '#22d3ee' : '#6366f1';
+    if (pl.collapsed) col = '#f59e0b';
+    if (pl.shiftGlow>0 && inV) { ctx.shadowColor='#a78bfa'; ctx.shadowBlur=16*(pl.shiftGlow/500); }
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.roundRect(sx,sy,pl.w,pl.h,3); ctx.fill();
+    if (inV && !pl.collapsed) {
+      ctx.fillStyle='rgba(255,255,255,0.14)'; ctx.fillRect(sx+2,sy+1,pl.w-4,3);
+    }
+    ctx.shadowBlur=0; ctx.globalAlpha=1;
+  }
+
+  // World items (visible through fog at reduced opacity; full if in sight)
+  for (const it of S.items) {
+    const ix = it.platRef.x + it.platRef.w/2 - cam.x;
+    const iy = it.platRef.y - 18 - cam.y;
+    const d2 = (ix-pcx)**2+(iy-pcy)**2;
+    const inV = d2 < v*v;
+    const lifeAlpha = Math.min(1, it.life/2000); // fade near despawn
+    drawItemWorld(ix, iy, it.type, it.bobT, inV ? lifeAlpha : lifeAlpha*0.08);
+  }
+
+  // Sparks
+  for (const s of sparks) {
+    ctx.globalAlpha = s.life/s.max;
+    ctx.fillStyle   = s.col;
+    const sx=s.x-cam.x, sy=s.y-cam.y;
+    ctx.beginPath(); ctx.arc(sx,sy,2.5,0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Goal beacon
+  {
+    const gx=def.goal.x-cam.x, gy=def.goal.y-cam.y;
+    const pb=0.7+0.3*Math.sin(Date.now()/222);
+    ctx.save();
+    ctx.shadowColor='#22c55e'; ctx.shadowBlur=26*pb;
+    ctx.fillStyle=`rgba(74,222,128,${0.88*pb})`;
+    ctx.beginPath(); ctx.roundRect(gx,gy,38,50,5); ctx.fill();
+    ctx.shadowBlur=0; ctx.fillStyle='#fff';
+    ctx.font='bold 10px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.save();
+    ctx.translate(gx+19, gy+25);
+    if (S.gravDir === -1) ctx.scale(1, -1);
+    ctx.fillText('EXIT', 0, 0);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // Parachute visual
+  if (S.parachute) {
+    const falling = p.vy * S.gravDir > 0;
+    const chuteY  = S.gravDir > 0 ? spy - 26 : spy + P_H + 10;
+    const chuteR  = 18;
+    ctx.save();
+    ctx.globalAlpha = falling ? 0.9 : 0.35;
+    ctx.strokeStyle  = '#22d3ee'; ctx.lineWidth = 2;
+    ctx.shadowColor  = '#22d3ee'; ctx.shadowBlur = 10;
+    ctx.fillStyle    = 'rgba(34,211,238,0.22)';
+    // Dome — always draw the "bottom" semicircle; canvas flip handles visual inversion
+    ctx.beginPath(); ctx.arc(pcx, chuteY, chuteR, Math.PI, 2*Math.PI); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Strings from dome edges to player
+    const playerAttachY = S.gravDir > 0 ? spy : spy + P_H;
+    ctx.shadowBlur = 0; ctx.beginPath();
+    ctx.moveTo(pcx-chuteR, chuteY); ctx.lineTo(pcx, playerAttachY);
+    ctx.moveTo(pcx,        chuteY); ctx.lineTo(pcx, playerAttachY);
+    ctx.moveTo(pcx+chuteR, chuteY); ctx.lineTo(pcx, playerAttachY);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Player
+  ctx.save();
+  ctx.shadowColor = S.gravDir<0 ? '#f43f5e' : '#c4b5fd'; ctx.shadowBlur = 16;
+  ctx.fillStyle   = '#f1f5f9';
+  ctx.beginPath(); ctx.roundRect(spx,spy,P_W,P_H,4); ctx.fill();
+  ctx.shadowBlur  = 0;
+  const eyeY = S.gravDir<0 ? spy+P_H-8 : spy+8;
+  ctx.fillStyle = '#1e1b4b';
+  ctx.beginPath(); ctx.arc(spx+5,    eyeY,2.5,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(spx+P_W-5,eyeY,2.5,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // Jump pips
+  const pipCount = S.maxJumps;
+  for (let i=0; i<pipCount; i++) {
+    const px2 = spx + P_W/2 - (pipCount-1)*5 + i*10;
+    const py2 = S.gravDir>0 ? spy-8 : spy+P_H+6;
+    ctx.globalAlpha = i < S.p.jumpsLeft ? 0.9 : 0.18;
+    ctx.fillStyle   = '#a78bfa';
+    ctx.beginPath(); ctx.arc(px2,py2,3,0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Fog overlay
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.96)';
+  ctx.beginPath(); ctx.rect(0,0,SW,SH);
+  ctx.arc(pcx,pcy,v,0,Math.PI*2,true); ctx.fill('evenodd');
+  const fog = ctx.createRadialGradient(pcx,pcy,v*0.65,pcx,pcy,v);
+  fog.addColorStop(0,'rgba(0,0,0,0)'); fog.addColorStop(1,'rgba(0,0,0,0.72)');
+  ctx.fillStyle=fog; ctx.beginPath(); ctx.arc(pcx,pcy,v,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // Night vision ring indicator (glowing green ring at vision edge when boosted)
+  if (S.visionBoost > 1) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(74,222,128,0.25)'; ctx.lineWidth = 2;
+    ctx.shadowColor = '#22c55e'; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(pcx,pcy,v,0,Math.PI*2); ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore(); // end world flip
+
+  // Event border tints
+  if (S.gravDir < 0) {
+    ctx.save(); ctx.strokeStyle='rgba(244,63,94,0.22)'; ctx.lineWidth=6;
+    ctx.strokeRect(3,3,SW-6,SH-6); ctx.restore();
+  }
+  if (S.ctrlDir < 0) {
+    ctx.save(); ctx.strokeStyle='rgba(249,115,22,0.20)'; ctx.lineWidth=6;
+    ctx.strokeRect(3,3,SW-6,SH-6); ctx.restore();
+  }
+
+  // Goal arrow — use visual (screen-space) coordinates accounting for world flip
+  const gsx=def.goal.x-cam.x, gsy=def.goal.y-cam.y;
+  const visualGsy = S.gravDir > 0 ? gsy : SH - gsy;
+  const visualPcy = S.gravDir > 0 ? pcy : SH - pcy;
+  const gdx=gsx-pcx, gdy=visualGsy-visualPcy, gdist=Math.sqrt(gdx*gdx+gdy*gdy);
+  const arrow = document.getElementById('goal-arrow');
+  if (gdist>v*0.85||gsx<10||gsx>SW-50||visualGsy<38||visualGsy>SH-60) {
+    const ang=Math.atan2(gdy,gdx);
+    const ax=Math.max(40,Math.min(SW-60,pcx+Math.cos(ang)*(v*0.9)));
+    const ay=Math.max(48,Math.min(SH-40,visualPcy+Math.sin(ang)*(v*0.9)));
+    arrow.style.display='block'; arrow.style.left=(ax-24)+'px'; arrow.style.top=(ay-10)+'px';
+    arrow.style.transform=`rotate(${ang}rad)`;
+  } else { arrow.style.display='none'; }
+}
+
+// ─── Game loop ────────────────────────────────────────────────────────────────
+function loop(ts) {
+  if (!gameActive) return;
+  animId = requestAnimationFrame(loop);
+  const dt = S.lastTs===null ? 0 : Math.min((ts-S.lastTs)/1000,0.05);
+  S.lastTs = ts;
+  update(dt);
+  render();
+}
+
+// ─── Level grid ───────────────────────────────────────────────────────────────
+const TIER_COLS   = ['#4ade80','#eab308','#f97316','#ef4444','#a855f7'];
+const TIER_LABELS = ['Easy','Medium','Hard','Brutal','Extreme'];
+
+function buildLevelGrid() {
+  const grid = document.getElementById('level-grid');
+  for (let i=0; i<LEVELS.length; i++) {
+    const tier = Math.min(4, Math.floor(i/4));
+    const col  = TIER_COLS[tier];
+    const div  = document.createElement('div');
+    div.className = 'lvl-btn';
+    div.style.borderColor = col+'44';
+    div.innerHTML = `
+      <div class="ln" style="color:${col}">${i+1}</div>
+      <div class="ld" style="color:${col}">${TIER_LABELS[tier]}</div>
+      <div class="lck" id="ck-${i}" style="display:none">✓</div>
+    `;
+    div.addEventListener('click', () => startLevel(i));
+    grid.appendChild(div);
+  }
+}
+function updateLevelGrid() {
+  completed.forEach(i => { const el=document.getElementById(`ck-${i}`); if(el) el.style.display='block'; });
+}
+
+// ─── Screen management ────────────────────────────────────────────────────────
+function showLevelSelect() {
+  gameActive = false;
+  if (animId) cancelAnimationFrame(animId);
+  document.getElementById('overlay').style.display    = 'none';
+  document.getElementById('goal-arrow').style.display = 'none';
+  document.getElementById('item-hud').innerHTML       = '';
+  document.getElementById('event-banner').classList.remove('show');
+  document.getElementById('level-select').style.display = 'flex';
+  updateLevelGrid();
+}
+
+function startLevel(li) {
+  lvl = li;
+  document.getElementById('level-select').style.display = 'none';
+  document.getElementById('overlay').style.display      = 'none';
+  document.getElementById('event-banner').classList.remove('show');
+  document.getElementById('item-hud').innerHTML         = '';
+  S = mkState(lvl);
+  gameActive = true;
+  document.getElementById('ui-level').textContent = `Level ${lvl+1} / 20`;
+  document.getElementById('ui-info').textContent  = 'Deaths: 0';
+  document.getElementById('ui-mid').textContent   = LEVELS[lvl].hint;
+  document.getElementById('ui-mid').style.color   = '#64748b';
+  if (animId) cancelAnimationFrame(animId);
+  animId = requestAnimationFrame(loop);
+}
+
+function showWin() {
+  document.getElementById('goal-arrow').style.display = 'none';
+  const ov=document.getElementById('overlay'), title=document.getElementById('ov-title');
+  const sub=document.getElementById('ov-sub'), hint=document.getElementById('ov-hint');
+  const btn=document.getElementById('ov-next');
+  ov.style.display='flex';
+  const isLast = lvl >= LEVELS.length-1;
+  title.textContent = isLast ? '✦ You Escaped ✦' : 'Level Clear!';
+  title.style.background = isLast ? 'linear-gradient(135deg,#4ade80,#22c55e)' : 'linear-gradient(135deg,#a78bfa,#818cf8)';
+  title.style.webkitBackgroundClip='text'; title.style.webkitTextFillColor='transparent'; title.style.backgroundClip='text';
+  if (isLast) {
+    sub.innerHTML=`You conquered all 20 levels of the shifting dark.<br>Total deaths: <b>${S.deaths}</b>`;
+    hint.textContent=''; btn.textContent='Play Again'; btn.onclick=()=>startLevel(0);
+  } else {
+    sub.innerHTML=`Deaths: <b>${S.deaths}</b>`;
+    hint.textContent=`Next: "${LEVELS[lvl+1].hint}"`;
+    btn.textContent=`Level ${lvl+2} →`; btn.onclick=()=>startLevel(lvl+1);
+  }
+
+  // Lore fragment reveal
+  const loreBox = document.getElementById('ov-lore-box');
+  if (lvl < LORE.length) {
+    const piece = LORE[lvl];
+    document.getElementById('ov-lore-title').textContent = piece.title;
+    // Show the full text but cap the box height via CSS overflow
+    document.getElementById('ov-lore-text').textContent  = piece.text;
+    document.getElementById('ov-lore-label').textContent =
+      `📖 Fragment ${lvl+1} of ${LORE.length} Discovered`;
+    loreBox.style.display = 'flex';
+  } else {
+    loreBox.style.display = 'none';
+  }
+
+  // Update badge count
+  document.getElementById('lore-count-badge').textContent = completed.size;
+}
+
+// ─── Lore ────────────────────────────────────────────────────────────────────
+const LORE = [
+  {
+    title: 'The World Between Observations',
+    text: 'Long before the first wanderer stepped into the dark, there existed a place that had no name — because no one had survived long enough to give it one. Scientists called it the Interstitial. Philosophers called it the Unwitnessed. Those who returned, broken and wide-eyed, called it simply the Fog. It is not a place you travel to. It is a place that forms around you when the world stops watching.',
+  },
+  {
+    title: 'The Single Rule',
+    text: 'The Fog operates on one terrible rule inherited from the deepest physics of the universe: things only hold their shape when observed. When your gaze rests on a surface, it becomes solid. The moment you look away, the universe quietly renegotiates. The platforms beneath your feet are not made of stone or wood. They are made of possibility — compressed by your attention into something you can stand on.',
+  },
+  {
+    title: 'The Lantern',
+    text: 'Wanderers carry lanterns not for warmth, and not merely for sight. The lantern\'s light is a cage — it pins reality in place by the act of witnessing it. The wider your light, the more of the world you hold still. Let the flame dim, and the world breathes, shifts, rearranges itself with a patience that is almost contemptuous. Your lantern does not push back the dark. It reminds the dark what it used to be.',
+  },
+  {
+    title: 'The Order',
+    text: 'You are the latest in a long line of Cartographers of the Unwitnessed — an ancient order whose purpose has been largely forgotten by the surface world. Centuries ago, the Order discovered that the Fog was not merely a danger. It was a place, with a geography, with layers, with a shape that could theoretically be mapped — if anyone could survive long enough to map it.',
+  },
+  {
+    title: 'Why You Go Alone',
+    text: 'The Order sends one cartographer at a time. They always go alone. Two sets of eyes create conflicting observations, and the Fog does not handle contradiction well. Pairs of explorers who entered together reported the world tearing itself apart around them — platforms winking in and out of existence as each person\'s gaze disagreed with the other\'s. The Fog is not cruel. It is simply literal.',
+  },
+  {
+    title: 'The Mentor',
+    text: 'You carry a small lantern, a journal with nothing written in it yet, and the memory of your mentor\'s last words before she disappeared seventeen years ago: "Don\'t look back. Whatever you hear behind you, don\'t turn around. The moment you look at it, it becomes real." Nobody has found her since. The Order lists her as still active. They always list them as still active.',
+  },
+  {
+    title: 'The Twenty Layers',
+    text: 'The Fog is not uniform. It exists in twenty descending layers, each one further from the surface world, each one less stable, each one with a dimmer collective memory of what solid reality feels like. The exits between layers are the only fixed points — held in place by the collective attention of every cartographer who ever passed through, believed in over and over by the desperate and the determined. They glow because they have been witnessed.',
+  },
+  {
+    title: 'Layers One Through Four',
+    text: 'The first four layers are almost gentle. The platforms shift slowly, reluctantly, like dreaming animals turning in sleep. Some explorers have described these layers as peaceful — a dark quiet broken only by the creak of settling possibility. Beginners mistake this peace for safety. The Fog is patient. It is always patient. What feels like kindness in the first layers is simply the Fog still learning your habits.',
+  },
+  {
+    title: 'The Mirages',
+    text: 'The middle layers are where the Fog begins to assert its personality. Platforms here are Mirages — formed from compressed wishful thinking rather than true matter. Step on one and it holds for a moment, recognising the weight of your belief, then dissolves as that belief wavers. These are the layers where most cartographers turn back. The ones who don\'t are either legendary or cautionary. The distinction is often a matter of surviving long enough to be remembered.',
+  },
+  {
+    title: 'The Deep Layers',
+    text: 'In the deep layers, almost everything lies. The moving platforms are paradoxically the most trustworthy — at least they are honest about their instability. The static platforms, the ones that look like solid ground, are often the most dangerous. The Fog has learned to imitate stillness. It knows you find stillness reassuring, and it uses that knowledge without mercy or malice. It does not hate you. It simply has no reason to make things easy.',
+  },
+  {
+    title: 'The Abyss',
+    text: 'The abyss layers are spoken of only in whispers in the Order\'s archives. Most accounts end mid-sentence, handwriting deteriorating into loops and scratches. What is consistent across all surviving reports: the darkness here is not the absence of light — it is a presence, a weight. Your lantern still burns, but the Fog leans in around it, curious and patient, waiting to see if the flame will hold.',
+  },
+  {
+    title: 'Resonance Events',
+    text: 'The Fog is not merely passive rearrangement. At times, it acts. Scholars believe these disturbances arise when enough unobserved matter shifts simultaneously, creating waves that briefly rewrite local physics. They arrive on a rhythm: roughly forty-five seconds of quiet, then fifteen seconds of chaos. The Fog seems to need recovery time between events, like a muscle after a heavy contraction. Cartographers call them Resonance Events. Most call them something worse.',
+  },
+  {
+    title: 'Gravity Inversion',
+    text: 'The most disorienting Event. For fifteen seconds, the layer\'s gravitational anchor flips — up becomes the direction of falling. Experienced cartographers immediately seek a platform bottom to cling to. The Order\'s records contain seventeen accounts of cartographers who fell upward out of their layer entirely, into the one above. All seventeen survived. None of them talk about what they saw on the way up, and the Order has stopped asking.',
+  },
+  {
+    title: 'Control Inversion',
+    text: 'Less physically dangerous than Gravity Inversion, far more psychologically destabilising. The Event does not affect your body — it affects your sense of self in space. What your instincts read as left is actually right, and vice versa. Some cartographers theorise the Fog briefly synchronises with a mirror-world. Others think it simply reaches into the gap between intention and action and reverses it. Either way, every trained reflex becomes a liability.',
+  },
+  {
+    title: 'Blackout',
+    text: 'The Fog cannot extinguish your lantern — it burns on a fuel that predates the Fog itself, older than observation, older than matter. What the Fog does instead is thicken. The darkness becomes assertive, compressing your circle of observation until you can barely see your own hands. Cartographers who have experienced deep Blackouts describe a peculiar sensation: they can somehow feel the platforms around them, sensing their presence without seeing them. A few have learned to trust this feeling. Most have not.',
+  },
+  {
+    title: 'Speed Surge and Tremor',
+    text: 'Speed Surge does something to the space between molecules, reducing resistance to near zero — everything becomes frictionless and uncontrollable, and every platform edge becomes a potential launch into the void. Tremor is quieter: a persistent low vibration that makes nothing solid feel solid. Many cartographers report Tremor as the hardest Event to endure, even though physically it is the most manageable. It is not what the shaking does to your footing. It is what it does to your confidence.',
+  },
+  {
+    title: 'The Speed Vessel',
+    text: 'A small crystalline container, slightly warm to the touch, found among the effects of Olen Marr — a cartographer who vanished in Layer 9 two centuries ago. When opened, it floods your system with compressed charge, doubling your speed. Olen\'s recovered journal contains one relevant note: "Speed without control is just a faster way to fail. But sometimes the gap is too wide for anything else." Nobody knows how many vessels Olen made. New ones keep appearing. The Order has stopped questioning this.',
+  },
+  {
+    title: 'The Third Leap',
+    text: 'Residue from an unknown cartographer who discovered that the Fog\'s physics of mid-air momentum could be briefly renegotiated — if you understood how to ask. The item does not give you a third jump so much as it teaches your body a secret the Fog has been keeping: that the moment between your second jump and your landing is not as fixed as you think. The unknown cartographer signed all their recovered work only with a small upward-pointing arrow. The Order has been searching for their identity for decades.',
+  },
+  {
+    title: 'The Parachute and the Lens',
+    text: 'Sister Vael of the Order\'s Seventh Cohort left behind a membrane of witnessed material — fabric observed so intensely by so many eyes over so many years that it became stubbornly, immovably real, dragging against chaos to slow a fall through sheer ontological friction. She wrote: "The Fog wants you to fall fast. It is impatient. Give it patience back." Beside the parachute, an unnamed cartographer who was going blind left a pale green lens that amplifies observation itself. Their name was not recorded. The lens was.',
+  },
+  {
+    title: 'What Lies Beyond',
+    text: 'The archives contain one account — a single water-damaged page, handwriting of someone in extreme agitation — from a cartographer who claimed to have passed through the exit of Layer 20. They described what lay beyond as "the part of the world that exists when nobody is looking at any of it." The rest of the page is illegible. You hold your lantern tighter. The Fog shifts around you. The green glow of the exit pulses like a heartbeat, patient, fixed, believed in by everyone who came before you. You jump.\n\n— "The light doesn\'t push back the dark. It just reminds the dark what it used to be."\n  Final entry, Cartographer\'s Journal, author unknown, Layer 7.',
+  },
+];
+
+let lorePanelReturnFn = null; // where to go when closing the lore panel
+
+function buildLoreSidebar() {
+  const sb = document.getElementById('lore-sidebar');
+  sb.innerHTML = '';
+  for (let i = 0; i < LORE.length; i++) {
+    const unlocked = completed.has(i);
+    const div = document.createElement('div');
+    div.className = 'lore-entry' + (unlocked ? '' : ' locked');
+    div.id = `le-${i}`;
+    div.innerHTML = `
+      <span class="le-num">${String(i+1).padStart(2,'0')}</span>
+      <span class="le-info">
+        <span class="le-title">${unlocked ? LORE[i].title : '???'}</span>
+        <span class="le-lock">${unlocked ? `Layer ${i+1}` : 'Locked'}</span>
+      </span>
+    `;
+    if (unlocked) div.addEventListener('click', () => selectLoreEntry(i));
+    sb.appendChild(div);
+  }
+  document.getElementById('lore-progress').textContent =
+    `${completed.size} / ${LORE.length} fragments`;
+  document.getElementById('lore-count-badge').textContent = completed.size;
+}
+
+function selectLoreEntry(i) {
+  // Deactivate previous
+  document.querySelectorAll('.lore-entry.active').forEach(el => el.classList.remove('active'));
+  const entry = document.getElementById(`le-${i}`);
+  if (entry) { entry.classList.add('active'); entry.scrollIntoView({block:'nearest'}); }
+
+  document.getElementById('lore-empty').style.display      = 'none';
+  document.getElementById('lore-main-num').style.display   = 'block';
+  document.getElementById('lore-main-title').style.display = 'block';
+  document.getElementById('lore-main-text').style.display  = 'block';
+  document.getElementById('lore-main-num').textContent     = `Fragment ${i+1} — Layer ${i+1}`;
+  document.getElementById('lore-main-title').textContent   = LORE[i].title;
+  document.getElementById('lore-main-text').textContent    = LORE[i].text;
+}
+
+function openLorePanel(highlightIdx) {
+  buildLoreSidebar();
+  document.getElementById('lore-panel').style.display = 'flex';
+  // Find a good entry to show by default
+  const showIdx = highlightIdx >= 0 && completed.has(highlightIdx)
+    ? highlightIdx
+    : [...completed].sort((a,b)=>b-a)[0]; // most recent
+  if (showIdx !== undefined) selectLoreEntry(showIdx);
+  lorePanelReturnFn = () => {
+    document.getElementById('lore-panel').style.display = 'none';
+  };
+}
+
+function openLorePanelFromWin() {
+  // Opens lore panel from win screen, returns to win screen on close
+  const currentLvl = lvl;
+  buildLoreSidebar();
+  document.getElementById('lore-panel').style.display = 'flex';
+  selectLoreEntry(currentLvl);
+  lorePanelReturnFn = () => {
+    document.getElementById('lore-panel').style.display = 'none';
+  };
+}
+
+function closeLorePanel() {
+  if (lorePanelReturnFn) lorePanelReturnFn();
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+buildLevelGrid();
+</script>
+</body>
+</html>
